@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sortir Bebek</title>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Nunito:wght@500;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff6d8 repeating-linear-gradient(transparent 0 31px,#bfe0f0 31px 32px);color:#3d2f25;font:500 16px/1.5 Nunito,sans-serif}
+main{max-width:460px;margin:auto;padding:16px;text-align:center}
+h1{font:700 2.6rem Gaegu,cursive;margin:0}
+#duck{width:100px;transition:transform .2s}#duck.yay{transform:rotate(-12deg) scale(1.15)}
+input,select,button{font:800 1rem Nunito,sans-serif;border:3px solid #3d2f25;border-radius:14px;padding:11px;background:#fff;color:#3d2f25}
+input,select{width:100%;margin:6px 0}
+button{cursor:pointer;box-shadow:0 4px 0 #3d2f25}
+.row{display:flex;gap:10px;margin:10px 0}.row>*{flex:1}
+.k{background:#bdebbd}.d{background:#ffc1b5}.y{background:#ffd84d}
+#card{background:#fff;padding:10px 10px 6px;border:3px solid #3d2f25;border-radius:8px;touch-action:none}
+#img{width:100%;height:45vh;object-fit:contain;pointer-events:none}
+#list{text-align:left;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<svg id="duck" viewBox="0 0 100 100" role="img" aria-label="Anak bebek">
+<g stroke="#3d2f25" stroke-width="3">
+<ellipse cx="50" cy="70" rx="34" ry="24" fill="#ffd84d"/><circle cx="50" cy="37" r="27" fill="#ffd84d"/>
+<path d="M50 10q-2-9 8-8" fill="none"/><ellipse cx="50" cy="47" rx="13" ry="7" fill="#ff9b3d"/></g>
+<g fill="#3d2f25"><circle cx="39" cy="34" r="4"/><circle cx="61" cy="34" r="4"/></g>
+</svg>
+<h1>Sortir Bebek</h1>
+<p id="msg" role="status">Tempel link folder Google Drive yang dibuka untuk siapa saja yang punya link.</p>
+
+<section id="start">
+<input id="link" placeholder="https://drive.google.com/drive/folders/..." aria-label="Link folder">
+<button class="y" id="go">Mulai sortir</button>
+</section>
+
+<section id="sort" hidden>
+<div id="card"><img id="img" alt="Foto yang disortir" referrerpolicy="no-referrer"><div id="info"></div></div>
+<select id="cat" aria-label="Kategori"><option value="">Tanpa kategori</option><option>Kuliah</option><option>Pribadi</option><option>Konten</option></select>
+<div class="row"><button class="d" id="bd">Hapus</button><button class="k" id="bk">Simpan</button></div>
+<div class="row"><button id="undo">Batalkan</button><button id="see">Lihat hasil</button></div>
+</section>
+
+<section id="result" hidden>
+<p id="sum"></p>
+<div id="list"></div>
+<div class="row"><button id="back">Lanjut sortir</button><button id="other">Folder lain</button></div>
+</section>
+</main>
+<script>
+const API_KEY='TEMPEL_API_KEY_DI_SINI';
+const $=id=>document.getElementById(id);
+let files=[],marks={},history=[],folder='',x0=null,dx=0;
+const view=v=>['start','sort','result'].forEach(s=>$(s).hidden=s!==v);
+const save=()=>{try{localStorage.setItem('bebek-'+folder,JSON.stringify(marks))}catch(e){$('msg').textContent='Progres nggak bisa disimpan di browser ini.'}};
+const next=()=>files.find(f=>!marks[f.id]);
+async function load(){
+  const m=$('link').value.match(/folders\/([\w-]+)/);
+  if(!m){$('msg').textContent='Itu bukan link folder Drive. Cek lagi ya.';return}
+  folder=m[1];files=[];history=[];$('msg').textContent='Bebek lagi ngambil foto…';
+  try{
+    let page='';
+    do{
+      const q=new URLSearchParams({key:API_KEY,q:`'${folder}' in parents and trashed=false and mimeType contains 'image/'`,fields:'nextPageToken,files(id,name,md5Checksum)',pageSize:1000,pageToken:page});
+      const r=await fetch('https://www.googleapis.com/drive/v3/files?'+q);
+      if(!r.ok)throw 0;
+      const j=await r.json();files.push(...j.files);page=j.nextPageToken||'';
+    }while(page);
+  }catch(e){$('msg').textContent='Gagal ambil foto. Cek API key dan akses foldernya.';return}
+  if(!files.length){$('msg').textContent='Nggak ada foto di folder itu, atau foldernya belum dibuka untuk umum.';return}
+  try{marks=JSON.parse(localStorage.getItem('bebek-'+folder))||{}}catch(e){marks={}}
+  show();
+}
+function show(){
+  const f=next();if(!f)return result();
+  view('sort');move(0);
+  $('img').src=`https://drive.google.com/thumbnail?id=${f.id}&sz=w1000`;
+  const dup=f.md5Checksum&&files.filter(g=>g.md5Checksum===f.md5Checksum).length>1;
+  $('info').textContent=f.name+(dup?' (ada kembarannya!)':'');
+  $('cat').value='';$('undo').disabled=!history.length;
+  $('msg').textContent=`Sisa ${files.filter(g=>!marks[g.id]).length} dari ${files.length} foto`;
+}
+function mark(keep){
+  const f=next();if(!f||$('sort').hidden)return;
+  marks[f.id]={keep,cat:$('cat').value};history.push(f.id);save();
+  if(keep){$('duck').classList.add('yay');setTimeout(()=>$('duck').classList.remove('yay'),300)}
+  show();
+}
+function result(){
+  view('result');$('list').textContent='';
+  const del=files.filter(f=>marks[f.id]&&!marks[f.id].keep),keep=files.filter(f=>marks[f.id]?.keep);
+  $('sum').textContent=`Disimpan ${keep.length}, mau dihapus ${del.length}.`;
+  const group=(title,items)=>{
+    if(!items.length)return;
+    const h=document.createElement('h3');h.textContent=title;$('list').append(h);
+    items.forEach(f=>{const p=document.createElement('p'),a=document.createElement('a');a.href=`https://drive.google.com/file/d/${f.id}/view`;a.target='_blank';a.rel='noopener';a.textContent=f.name;p.append(a);$('list').append(p)});
+  };
+  group('Hapus (buka lalu pindahkan ke Trash)',del);
+  ['Kuliah','Pribadi','Konten',''].forEach(c=>group('Simpan: '+(c||'tanpa kategori'),keep.filter(f=>marks[f.id].cat===c)));
+  $('back').hidden=!next();
+}
+function move(d){dx=d;$('card').style.transform=`translateX(${d}px) rotate(${d/25}deg)`;$('card').style.background=d>30?'#bdebbd':d<-30?'#ffc1b5':'#fff'}
+const c=$('card');
+c.onpointerdown=e=>{x0=e.clientX;c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(x0!==null)move(e.clientX-x0)};
+c.onpointerup=()=>{x0=null;Math.abs(dx)>90?mark(dx>0):move(0)};
+c.onpointercancel=()=>{x0=null;move(0)};
+$('go').onclick=load;$('bk').onclick=()=>mark(true);$('bd').onclick=()=>mark(false);
+$('undo').onclick=()=>{delete marks[history.pop()];save();show()};
+$('see').onclick=result;$('back').onclick=show;
+$('other').onclick=()=>{view('start');$('msg').textContent='Tempel link folder berikutnya.'};
+</script>
+</body>
+</html>
